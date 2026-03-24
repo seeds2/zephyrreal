@@ -1,0 +1,1485 @@
+-- ZEPHYR - CHAOS | FULL CH MERGE
+-- Fixed: all keys unique, AddInput not AddInputbox, no duplicate groupbox names
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
+local Lighting         = game:GetService("Lighting")
+local TextChatService  = game:GetService("TextChatService")
+local HttpService      = game:GetService("HttpService")
+
+local Library      = loadstring(game:HttpGet('https://raw.githubusercontent.com/mstudio45/LinoriaLib/main/Library.lua'))()
+local ThemeManager = loadstring(game:HttpGet('https://raw.githubusercontent.com/mstudio45/LinoriaLib/main/addons/ThemeManager.lua'))()
+local SaveManager  = loadstring(game:HttpGet('https://raw.githubusercontent.com/mstudio45/LinoriaLib/main/addons/SaveManager.lua'))()
+
+local LP  = Players.LocalPlayer
+local Cam = workspace.CurrentCamera
+local Char = LP.Character or LP.CharacterAdded:Wait()
+LP.CharacterAdded:Connect(function(c) Char = c end)
+
+Library.ShowToggleFrameInKeybinds = true
+Library.ShowCustomCursor = true
+Library.NotifySide = 'Left'
+
+local Win = Library:CreateWindow({
+    AutoShow=true, ShowCustomCursor=true, Title='Zephyr - Chaos',
+    TabPadding=8, NotifySide='Left', MenuFadeTime=0.2, Resizable=true, Center=true,
+})
+
+local T = {
+    Main     = Win:AddTab('Main'),
+    Combat   = Win:AddTab('Combat'),
+    Defense  = Win:AddTab('Defense'),
+    Movement = Win:AddTab('Movement'),
+    Visual   = Win:AddTab('Visual'),
+    Misc     = Win:AddTab('Misc'),
+    Exploits = Win:AddTab('Exploits'),
+    Sniper   = Win:AddTab('Sniper'),
+    UI       = Win:AddTab('UI Settings'),
+}
+
+-- Each groupbox gets a completely unique variable name
+local GB = {}
+GB.ML  = T.Main:AddLeftGroupbox('Main')
+GB.MR  = T.Main:AddRightGroupbox('Utilities')
+GB.CL  = T.Combat:AddLeftGroupbox('Combat')
+GB.CR  = T.Combat:AddRightGroupbox('Combat Config')
+GB.DL  = T.Defense:AddLeftGroupbox('Defense')
+GB.DR  = T.Defense:AddRightGroupbox('Anti Options')
+GB.VL  = T.Movement:AddLeftGroupbox('Movement')
+GB.VR  = T.Movement:AddRightGroupbox('Move Config')
+GB.WL  = T.Visual:AddLeftGroupbox('Visuals')
+GB.WR  = T.Visual:AddRightGroupbox('Client')
+GB.XL  = T.Misc:AddLeftGroupbox('Misc')
+GB.XR  = T.Misc:AddRightGroupbox('Misc Config')
+GB.EL  = T.Exploits:AddLeftGroupbox('Exploits')
+GB.ER  = T.Exploits:AddRightGroupbox('Tools')
+GB.SL  = T.Sniper:AddLeftGroupbox('Sniper')
+GB.SR  = T.Sniper:AddRightGroupbox('Sniper Config')
+GB.UL  = T.UI:AddLeftGroupbox('Menu')
+
+-- ── UTILITIES ──────────────────────────────────────────────────
+local function GC()    return LP.Character end
+local function HRP(c)  return c and c:FindFirstChild("HumanoidRootPart") end
+local function HUM(c)  return c and c:FindFirstChildOfClass("Humanoid") end
+
+local Alvos, Safe, OnlyTargets = {}, {}, false
+
+local function OK(n)  return not table.find(Safe, n) end
+
+local function HasKawaii(p)
+    for _, cont in ipairs({p.Character, p:FindFirstChildOfClass("Backpack")}) do
+        if cont then for _, v in ipairs(cont:GetChildren()) do if v:IsA("Tool") and v.Name=="Kawaii Revolver" then return true end end end
+    end
+    return false
+end
+
+local function HasMelee(p)
+    local ok={Pencil=true,["Emerald Greatsword"]=true,["Blood Dagger"]=true,["Frost Spear"]=true,
+        Mace=true,["Steel Sword"]=true,Katana=true,["Baseball Bat"]=true,Chainsaw=true,
+        Knife=true,Pan=true,["Pink Hammer"]=true,Scythe=true,["Holloween Dagger"]=true}
+    for _, cont in ipairs({p.Character, p:FindFirstChildOfClass("Backpack")}) do
+        if cont then for _, v in ipairs(cont:GetChildren()) do if v:IsA("Tool") and ok[v.Name] then return true end end end
+    end
+    return false
+end
+
+local function Say(t)  pcall(function() TextChatService.TextChannels.RBXGeneral:SendAsync(t:sub(1,190)) end) end
+local function Sys(t,c) pcall(function()
+    local h=string.format("#%02X%02X%02X",c.R*255,c.G*255,c.B*255)
+    TextChatService.TextChannels.RBXSystem:DisplaySystemMessage(('<font color="%s">%s</font>'):format(h,t))
+end) end
+
+local function Nearest(r)
+    local n,d=nil,r or math.huge
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p==LP or not p.Character then continue end
+        local h=HRP(p.Character); local m=HRP(Char)
+        if h and m then local x=(h.Position-m.Position).Magnitude; if x<d then n=p;d=x end end
+    end
+    return n
+end
+
+local function Face(mh, pos)
+    local d=(pos-mh.Position)*Vector3.new(1,0,1)
+    if d.Magnitude>0 then mh.CFrame=CFrame.lookAt(mh.Position,mh.Position+d) end
+end
+
+-- ── ATTACK ─────────────────────────────────────────────────────
+local function ATK(tp)
+    if not tp or not tp.Character then return end
+    local hum=HUM(tp.Character); if not hum or hum.Health<=0 then return end
+    if tp.Character:FindFirstChildOfClass("ForceField") then return end
+    local function use(t,h) if t:FindFirstChild("DamageRemote") then t.DamageRemote:FireServer(h) end end
+    for _,v in ipairs(LP.Character:GetChildren()) do if v:IsA("Tool") and v:FindFirstChild("DamageRemote") and v.Name~="Kawaii Revolver" then use(v,hum) end end
+    for _,v in ipairs(LP.Backpack:GetChildren()) do if v:IsA("Tool") and v:FindFirstChild("DamageRemote") and v.Name~="Kawaii Revolver" then v.Parent=LP.Character;use(v,hum);v.Parent=LP.Backpack end end
+end
+
+local function ATKRE(tp)
+    if not tp or not tp.Character then return end
+    local hum=HUM(tp.Character); if not hum or hum.Health<=0 then return end
+    if tp.Character:FindFirstChildOfClass("ForceField") then return end
+    local tool,eq=nil,false
+    for _,v in ipairs(LP.Character:GetChildren()) do if v:IsA("Tool") and v.Name=="Kawaii Revolver" then tool=v;eq=true;break end end
+    if not tool then for _,v in ipairs(LP.Backpack:GetChildren()) do if v:IsA("Tool") and v.Name=="Kawaii Revolver" then v.Parent=LP.Character;tool=v;eq=false;break end end end
+    if tool and tool:FindFirstChild("DamageRemote") then tool.DamageRemote:FireServer(hum); if not eq then tool.Parent=LP.Backpack end end
+end
+
+-- ══════════════════════════════════════════════════════════════
+-- MAIN TAB
+-- ══════════════════════════════════════════════════════════════
+local _gm=false
+GB.ML:AddButton({Text='God Mode Glitch', Func=function()
+    if _gm then return end; _gm=true
+    local h=HUM(Char); if h then h.Health=0 end
+    LP.CharacterAdded:Wait(); task.wait(0.5)
+    local ms=LP:WaitForChild('PlayerGui'):FindFirstChild('Menu Screen'); if ms then ms:Destroy() end
+    RunService.Heartbeat:Connect(function() local h=HUM(Char); if h then h.Health=h.MaxHealth end end)
+    Library:Notify({Title='God Mode',Description='Active.',Duration=3})
+end})
+
+local _pm=true
+GB.ML:AddButton({Text='Anti Respawn (Perma)', Func=function()
+    if not _pm then return end; _pm=false
+    pcall(function()
+        local SG=game:GetService("StarterGui"); local rt=Players.RespawnTime
+        Library:Notify({Title='Anti Respawn',Description='Wait '..rt..'s...',Duration=rt+1})
+        replicatesignal(LP.ConnectDiedSignalBackend); task.wait(rt+0.2); replicatesignal(LP.Kill)
+        local be=Instance.new("BindableEvent")
+        be.Event:Once(function() SG:SetCore("ResetButtonCallback",true); replicatesignal(LP.ConnectDiedSignalBackend) end)
+        SG:SetCore("ResetButtonCallback",be)
+    end); task.wait(5); _pm=true
+end})
+
+GB.ML:AddDropdown('m_VoidMode',{Values={"Void","Decapitate"},Default=1,Text='Void Mode',Multi=false,Callback=function()end})
+local _vb=false
+GB.ML:AddButton({Text='Execute Void/Decapit', Func=function()
+    if _vb then return end
+    local c=GC();local h=HRP(c);local u=HUM(c); if not h or not u then return end
+    _vb=true
+    if Library.Options.m_VoidMode.Value=="Void" then
+        workspace.FallenPartsDestroyHeight=math.huge; task.wait(0.1)
+        h.CFrame=CFrame.new(-999999999,-999999999,999999999); u.Health=0
+        task.wait(0.1); workspace.FallenPartsDestroyHeight=-500
+    else
+        local t0=tick()
+        while true do
+            if u.FloorMaterial~=Enum.Material.Air or tick()-t0>3 then
+                workspace.FallenPartsDestroyHeight=-2000; workspace.Gravity=math.huge; task.wait(0.1)
+                h.Position=Vector3.new(h.Position.X,workspace.FallenPartsDestroyHeight,h.Position.Z)
+                h.Parent=workspace; task.wait(0.1)
+                workspace.FallenPartsDestroyHeight=-500; workspace.Gravity=196.2; break
+            end; task.wait(0.1)
+        end
+    end
+    task.wait(2); _vb=false
+end})
+
+local _gkA=false;local _gkSL=false;local _gkBusy=false;local _gkRC=nil
+GB.ML:AddToggle('m_GlobalKill',{Text='Global Kill (:kill name)',Default=false,Callback=function(v)_gkA=v end})
+GB.ML:AddToggle('m_GKSLOnly',{Text='Global Kill: SL Only',Default=false,Callback=function(v)_gkSL=v end})
+
+GB.MR:AddButton({Text='Rejoin', Func=function()
+    if #Players:GetPlayers()<=1 then Library:Notify({Title='Rejoin',Description='Alone!',Duration=3});return end
+    pcall(function() game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId,game.JobId,LP) end)
+end})
+
+GB.MR:AddButton({Text='Server Hop', Func=function()
+    pcall(function()
+        local s=HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/"..game.PlaceId.."/servers/Public?sortOrder=Asc&limit=100"))
+        if #s.data==0 then Library:Notify({Title='ServerHop',Description='None found.',Duration=3});return end
+        local best,bp=nil,0
+        for _,x in pairs(s.data) do
+            local id=tostring(x.id);local pop=tonumber(x.playing)or 0;local mx=tonumber(x.maxPlayers)or 0
+            if id~=game.JobId and pop<mx and pop>bp then best=id;bp=pop end
+        end
+        if best then game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId,best,LP)
+        else Library:Notify({Title='ServerHop',Description='No valid server.',Duration=3}) end
+    end)
+end})
+
+GB.MR:AddButton({Text='SafeZone Teleport', Func=function()
+    if LP.Character then LP.Character:MoveTo(Vector3.new(696,576,1820))
+        Library:Notify({Title='SafeZone',Description='Teleported!',Duration=3}) end
+end})
+
+local _fcConn=nil;local _fcK={};local _fcR=false
+GB.MR:AddToggle('m_Freecam',{Text='Freecam',Default=false,Callback=function(v)
+    if _fcConn then _fcConn:Disconnect();_fcConn=nil end
+    if not v then Cam.CameraType=Enum.CameraType.Custom;Cam.CameraSubject=HUM(GC());local h=HRP(GC());if h then h.Anchored=false end;return end
+    local h=HRP(GC());if h then h.Anchored=true end
+    Cam.CameraType=Enum.CameraType.Scriptable
+    _fcConn=RunService.RenderStepped:Connect(function()
+        if _fcR then local d=UserInputService:GetMouseDelta()
+            Cam.CFrame=Cam.CFrame*CFrame.Angles(-math.rad(d.Y*.4),0,0)
+            Cam.CFrame=CFrame.Angles(0,-math.rad(d.X*.4),0)*(Cam.CFrame-Cam.CFrame.Position)+Cam.CFrame.Position
+            UserInputService.MouseBehavior=Enum.MouseBehavior.LockCurrentPosition
+        else UserInputService.MouseBehavior=Enum.MouseBehavior.Default end
+        if _fcK.W then Cam.CFrame=Cam.CFrame*CFrame.new(0,0,-.5) end
+        if _fcK.A then Cam.CFrame=Cam.CFrame*CFrame.new(-.5,0,0) end
+        if _fcK.S then Cam.CFrame=Cam.CFrame*CFrame.new(0,0,.5) end
+        if _fcK.D then Cam.CFrame=Cam.CFrame*CFrame.new(.5,0,0) end
+    end)
+end})
+
+UserInputService.InputBegan:Connect(function(i,g)
+    if g then return end
+    if i.KeyCode==Enum.KeyCode.W then _fcK.W=true elseif i.KeyCode==Enum.KeyCode.A then _fcK.A=true
+    elseif i.KeyCode==Enum.KeyCode.S then _fcK.S=true elseif i.KeyCode==Enum.KeyCode.D then _fcK.D=true end
+    if i.UserInputType==Enum.UserInputType.MouseButton2 then _fcR=true end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if i.KeyCode==Enum.KeyCode.W then _fcK.W=false elseif i.KeyCode==Enum.KeyCode.A then _fcK.A=false
+    elseif i.KeyCode==Enum.KeyCode.S then _fcK.S=false elseif i.KeyCode==Enum.KeyCode.D then _fcK.D=false end
+    if i.UserInputType==Enum.UserInputType.MouseButton2 then _fcR=false end
+end)
+
+GB.MR:AddToggle('m_PingFPS',{Text='Ping/FPS Display',Default=false,Callback=function(v)
+    if not v then return end
+    task.spawn(function()
+        local fc,last=0,tick()
+        while Library.Toggles.m_PingFPS.Value do
+            fc=fc+1; local now=tick()
+            if now-last>=1 then
+                Sys(string.format("[Ping:%dms FPS:%d]",math.floor(LP:GetNetworkPing()*1000+.5),math.floor(fc/(now-last)+.5)),Color3.fromRGB(0,255,255))
+                fc=0;last=now
+            end
+            RunService.RenderStepped:Wait()
+        end
+    end)
+end})
+
+GB.MR:AddButton({Text='Load Infinite Yield', Func=function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
+    Library:Notify({Title='Infinite Yield',Description='Loaded!',Duration=3})
+end})
+
+-- ══════════════════════════════════════════════════════════════
+-- COMBAT TAB
+-- ══════════════════════════════════════════════════════════════
+local _kaC=nil
+local KAtgl=GB.CL:AddToggle('c_KillAura',{Text='Kill Aura',Default=false,Callback=function(v)
+    if _kaC then _kaC:Disconnect();_kaC=nil end
+    if not v then return end
+    _kaC=RunService.RenderStepped:Connect(function()
+        local c=GC();local mh=HRP(c); if not mh then return end
+        if Library.Toggles.c_KAReqWeapon.Value then
+            local has=false
+            for _,x in ipairs(c:GetChildren()) do if x:IsA("Tool") and x:FindFirstChild("DamageRemote") then has=true;break end end
+            if not has then return end
+        end
+        local near,nd=nil,Library.Options.c_KARange.Value
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p==LP or not p.Character then continue end
+            local h=HUM(p.Character);local hr=HRP(p.Character)
+            if not h or h.Health<=0 then continue end
+            if p.Character:FindFirstChildOfClass("ForceField") then continue end
+            if not HasKawaii(p) then continue end
+            if not OK(p.Name) then continue end
+            if OnlyTargets and not table.find(Alvos,p.Name) then continue end
+            local d=(hr.Position-mh.Position).Magnitude; if d<nd then near=p;nd=d end
+        end
+        if near then ATK(near) end
+    end)
+end})
+KAtgl:AddKeyPicker('c_KAKey',{NoUI=false,Default='K',Text='Kill Aura',SyncToggleState=true,Mode='Toggle',Callback=function()end,ChangedCallback=function()end})
+GB.CL:AddSlider('c_KARange',{Min=10,Default=16,Max=60,Text='Kill Aura Range',Rounding=0,Callback=function()end})
+GB.CL:AddToggle('c_KAViewAttack',{Text='View Attack Indicator',Default=false,Callback=function()end})
+GB.CL:AddToggle('c_KAReqWeapon',{Text='Requires Weapon In Hand',Default=true,Callback=function()end})
+GB.CL:AddToggle('c_OnlyTargets',{Text='Only Targets',Default=false,Callback=function(v)OnlyTargets=v end})
+
+local _lkC=nil
+GB.CL:AddToggle('c_LoopKill',{Text='Loopkill Revolver',Default=false,Callback=function(v)
+    if _lkC then _lkC:Disconnect();_lkC=nil end
+    if not v then return end
+    local idx=1
+    _lkC=RunService.RenderStepped:Connect(function()
+        local c=GC();local h=HUM(c); if not h or h.Health<=0 then return end
+        if not HasMelee(LP) then return end
+        if #Alvos==0 then return end
+        if idx>#Alvos then idx=1 end
+        local tp=Players:FindFirstChild(Alvos[idx])
+        if not tp or not tp.Character then idx=idx+1;return end
+        local th=HUM(tp.Character); if not th or th.Health<=0 then idx=idx+1;return end
+        if tp.Character:FindFirstChildOfClass("ForceField") then idx=idx+1;return end
+        if not HasKawaii(tp) then idx=idx+1;return end
+        local hd=tp.Character:FindFirstChild("Head")
+        if hd then c:PivotTo(hd.CFrame*CFrame.new(0,15,0));ATK(tp);if th.Health<=0 then idx=idx+1 end
+        else idx=idx+1 end
+    end)
+end})
+
+local _hbC=nil
+local function ResetHB()
+    for _,p in ipairs(Players:GetPlayers()) do if p~=LP and p.Character then
+        local h=HRP(p.Character); if h then h.Size=Vector3.new(2,2,1);h.Transparency=1;h.BrickColor=BrickColor.new("Medium stone grey");h.Material=Enum.Material.Plastic;h.CanCollide=true end
+    end end
+end
+GB.CL:AddToggle('c_Hitbox',{Text='Hitbox',Default=false,Callback=function(v)
+    if _hbC then _hbC:Disconnect();_hbC=nil end
+    if not v then ResetHB();return end
+    _hbC=RunService.RenderStepped:Connect(function()
+        local mh=HRP(Char); if not mh then return end
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p==LP or not p.Character then continue end
+            if not OK(p.Name) then continue end
+            if OnlyTargets and not table.find(Alvos,p.Name) then continue end
+            local h=HRP(p.Character); if not h then continue end
+            local sz=math.clamp((h.Position-mh.Position).Magnitude*1.5,1,Library.Options.c_HBSize.Value)
+            h.Size=Vector3.new(sz,sz,sz);h.Transparency=Library.Options.c_HBTransp.Value/10
+            local col=Library.Options.c_HBColor.Value
+            h.BrickColor=col=="Red" and BrickColor.new("Bright red") or col=="Green" and BrickColor.new("Lime green") or BrickColor.new("Bright blue")
+            h.Material=Enum.Material.Neon;h.CanCollide=false
+        end
+    end)
+end})
+GB.CR:AddSlider('c_HBSize',{Min=5,Default=25,Max=100,Text='Hitbox Size',Rounding=0,Callback=function()end})
+GB.CR:AddSlider('c_HBTransp',{Min=0,Default=9,Max=10,Text='Transparency (÷10)',Rounding=0,Callback=function()end})
+GB.CR:AddDropdown('c_HBColor',{Values={"Red","Green","Blue"},Default=1,Text='Hitbox Color',Multi=false,Callback=function()end})
+
+local _alC=nil;local _box=Drawing.new("Square");_box.Thickness=1;_box.Color=Color3.fromRGB(255,255,255);_box.Visible=false;_box.Transparency=1;_box.Filled=false
+GB.CL:AddToggle('c_AimLock',{Text='AimLock',Default=false,Callback=function(v)
+    if _alC then _alC:Disconnect();_alC=nil end
+    if not v then _box.Visible=false;return end
+    _alC=RunService.Heartbeat:Connect(function()
+        local mh=HRP(Char); if not mh then return end
+        local near,nd=nil,Library.Options.c_ALDist.Value
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p==LP or not p.Character then continue end
+            local h=HUM(p.Character);local hr=HRP(p.Character)
+            if not h or h.Health<=0 or not hr then continue end
+            if OnlyTargets and not table.find(Alvos,p.Name) then continue end
+            if not OK(p.Name) then continue end
+            local d=(mh.Position-hr.Position).Magnitude; if d<=nd then near=p;nd=d end
+        end
+        if near and near.Character then
+            local hr=HRP(near.Character);local hd=near.Character:FindFirstChild("Head")
+            if hr and hd then
+                local pos=Cam.CFrame.Position
+                Cam.CFrame=CFrame.new(pos,pos+(hr.Position-pos).Unit:Lerp(Cam.CFrame.LookVector,.9))
+                local v1=Cam:WorldToViewportPoint(hd.Position+Vector3.new(0,.5,0))
+                local v2=Cam:WorldToViewportPoint(hr.Position-Vector3.new(0,3,0))
+                local v3,on=Cam:WorldToViewportPoint(hr.Position)
+                if on then local ht=math.abs(v1.Y-v2.Y);_box.Position=Vector2.new(v3.X-ht/4,v1.Y);_box.Size=Vector2.new(ht/2,ht);_box.Visible=true
+                else _box.Visible=false end
+            else _box.Visible=false end
+        else _box.Visible=false end
+    end)
+end})
+GB.CR:AddSlider('c_ALDist',{Min=10,Default=100,Max=500,Text='AimLock Distance',Rounding=0,Callback=function()end})
+
+local _abC=nil
+GB.CL:AddToggle('c_Aimbot',{Text='Aimbot (auto-rotate)',Default=false,Callback=function(v)
+    if _abC then _abC:Disconnect();_abC=nil end
+    if not v then return end
+    _abC=RunService.Heartbeat:Connect(function()
+        local mh=HRP(Char); if not mh then return end
+        local near,nd=nil,Library.Options.c_ABDist.Value
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p==LP or not p.Character then continue end
+            local h=HUM(p.Character);local hr=HRP(p.Character)
+            if not h or h.Health<=0 or not hr then continue end
+            if OnlyTargets and not table.find(Alvos,p.Name) then continue end
+            if not OK(p.Name) then continue end
+            local d=(mh.Position-hr.Position).Magnitude; if d<=nd then near=p;nd=d end
+        end
+        if near and near.Character then local hr=HRP(near.Character); if hr then Face(mh,hr.Position) end end
+    end)
+end})
+GB.CR:AddSlider('c_ABDist',{Min=5,Default=16,Max=100,Text='Aimbot Distance',Rounding=0,Callback=function()end})
+
+local _dtC=nil
+GB.CL:AddToggle('c_DeathTouch',{Text='Death Touch',Default=false,Callback=function(v)
+    if _dtC then _dtC:Disconnect();_dtC=nil end
+    if not v then return end
+    local function setup(c)
+        local h=c:WaitForChild("HumanoidRootPart",5); if not h then return end
+        _dtC=h.Touched:Connect(function(hit)
+            local p=Players:GetPlayerFromCharacter(hit.Parent)
+            if not p or p==LP then return end
+            local hm=HUM(hit.Parent)
+            if hm and hm.Health>0 and not hit.Parent:FindFirstChildOfClass("ForceField") then
+                if not OK(p.Name) then return end
+                if OnlyTargets and not table.find(Alvos,p.Name) then return end
+                ATK(p)
+            end
+        end)
+    end
+    if LP.Character then setup(LP.Character) end
+    LP.CharacterAdded:Connect(setup)
+end})
+
+local _ckC=nil;local _ckB=false
+GB.CL:AddToggle('c_ClickKill',{Text='Click Kill',Default=false,Callback=function(v)
+    if _ckC then _ckC:Disconnect();_ckC=nil end
+    if not v then return end
+    _ckC=LP:GetMouse().Button1Down:Connect(function()
+        if _ckB then return end
+        local tgt=LP:GetMouse().Target; if not tgt then return end
+        local m=tgt:FindFirstAncestorOfClass("Model")
+        local p=m and Players:GetPlayerFromCharacter(m)
+        if not p or p==LP then return end
+        if not OK(p.Name) then return end
+        if OnlyTargets and not table.find(Alvos,p.Name) then return end
+        local hm=HUM(m); if not hm or hm.Health<=0 then return end
+        _ckB=true
+        local mh=HRP(Char);local sv=mh and mh.CFrame
+        local rc;rc=RunService.RenderStepped:Connect(function()
+            if not _ckB then rc:Disconnect();return end
+            local hd=p.Character and p.Character:FindFirstChild("Head")
+            if mh and hd then mh.CFrame=hd.CFrame+Vector3.new(0,15,0) end
+        end)
+        task.spawn(function()
+            while _ckB and p and p.Parent do local h=HUM(p.Character);if not h or h.Health<=0 then break end;ATK(p);task.wait(.1) end
+            rc:Disconnect();if mh and sv then mh.CFrame=sv end;_ckB=false
+        end)
+    end)
+end})
+
+local _tfA=false;local _tfP=10000
+GB.CL:AddToggle('c_TouchFling',{Text='Touch Fling',Default=false,Callback=function(v)
+    _tfA=v; if not v then return end
+    task.spawn(function()
+        local b=.1
+        while _tfA do
+            RunService.Heartbeat:Wait();local h=HRP(Char)
+            if h then local vel=h.Velocity;h.Velocity=vel*_tfP+Vector3.new(0,_tfP,0)
+                RunService.RenderStepped:Wait();if h.Parent then h.Velocity=vel end
+                RunService.Stepped:Wait();if h.Parent then h.Velocity=vel+Vector3.new(0,b,0);b=-b end
+            end
+        end
+    end)
+end})
+GB.CR:AddSlider('c_TFPow',{Min=1000,Default=10000,Max=100000,Text='Fling Power',Rounding=0,Callback=function(v)_tfP=v end})
+
+local _aaC=nil
+GB.CL:AddToggle('c_AutoAtk',{Text='Auto Attack (5 stud range)',Default=false,Callback=function(v)
+    if _aaC then _aaC:Disconnect();_aaC=nil end
+    if not v then return end
+    _aaC=RunService.Heartbeat:Connect(function()
+        task.wait(.5);local c=GC();local h=HUM(c); if not h or h.Health<=0 then return end
+        local tool=nil
+        for _,x in ipairs(c:GetChildren()) do if x:IsA("Tool") and x.Name~="Kawaii Revolver" and x:FindFirstChild("DamageRemote") then tool=x;break end end
+        if not tool then return end
+        local mh=HRP(c); if not mh then return end
+        for _,p in ipairs(Players:GetPlayers()) do
+            if p==LP or not p.Character then continue end
+            local th=HUM(p.Character);local tr=HRP(p.Character)
+            if not th or th.Health<=0 or not tr then continue end
+            if p.Character:FindFirstChildOfClass("ForceField") then continue end
+            if not OK(p.Name) then continue end
+            if (mh.Position-tr.Position).Magnitude<=5 then tool:Activate();break end
+        end
+    end)
+end})
+
+local _kcA=false;local _kcPfx=":";local _kcB=false;local _kcRC=nil
+GB.CL:AddToggle('c_KillCmd',{Text='Kill Command (:kill name)',Default=false,Callback=function(v)
+    _kcA=v; if not v then _kcB=false;if _kcRC then _kcRC:Disconnect();_kcRC=nil end end
+end})
+GB.CR:AddInput('c_KCPrefix',{Default=':',Numeric=false,Finished=false,Text='Kill Cmd Prefix',Placeholder=':',Callback=function(v)_kcPfx=v:sub(1,1) end})
+
+-- ══════════════════════════════════════════════════════════════
+-- DEFENSE TAB
+-- ══════════════════════════════════════════════════════════════
+local _ac4C=nil
+GB.DL:AddToggle('d_AntiC4',{Text='Anti C4',Default=false,Callback=function(v)
+    if _ac4C then _ac4C:Disconnect();_ac4C=nil end
+    if not v then return end
+    _ac4C=workspace.ChildAdded:Connect(function(c)
+        if c.Name~="C4 Model" then return end; task.wait(.1)
+        local mid=c:FindFirstChild("Middle"); if not mid then return end
+        task.spawn(function()
+            while c.Parent do local h=HRP(Char)
+                if h and (mid.Position-h.Position).Magnitude<=20 then h.Velocity=(h.Position-mid.Position).Unit*Vector3.new(1,0,1)*50 end
+                task.wait()
+            end
+        end)
+    end)
+end})
+
+local _agC=nil
+GB.DL:AddToggle('d_AntiGrenade',{Text='Anti Grenade',Default=false,Callback=function(v)
+    if _agC then _agC:Disconnect();_agC=nil end
+    if not v then return end
+    _agC=workspace.ChildAdded:Connect(function(c)
+        if c.Name~="Grenade Model" or c.Parent~=workspace then return end; task.wait(.1)
+        local hd=c:FindFirstChild("Handle"); if not hd then return end
+        task.spawn(function()
+            while c.Parent==workspace do local h=HRP(Char)
+                if h and (hd.Position-h.Position).Magnitude<=20 then h.Velocity=(h.Position-hd.Position).Unit*Vector3.new(1,0,1)*50 end
+                task.wait()
+            end
+        end)
+    end)
+end})
+
+local _atC=nil;local _atA=false
+GB.DL:AddToggle('d_AntiTrap',{Text='Anti Trap',Default=true,Callback=function(v)
+    _atA=v; if _atC then _atC:Disconnect();_atC=nil end
+    local function dis(o) if o.Name=="Spike Trap" then
+        for _,p in ipairs(o:GetDescendants()) do if p:IsA("BasePart") then
+            p.Transparency=.7;local tt=p:FindFirstChildWhichIsA("TouchTransmitter");if tt then tt:Destroy() end
+        end end
+    end end
+    if v then for _,x in ipairs(workspace:GetChildren()) do dis(x) end
+        _atC=workspace.ChildAdded:Connect(function(c) task.wait(.1);if _atA then dis(c) end end)
+    end
+end})
+
+GB.DL:AddToggle('d_AntiAxe',{Text='Anti Axe/Knife (Global)',Default=false,Callback=function(v)
+    if not v then return end
+    workspace.ChildAdded:Connect(function(ch)
+        if ch.Name~="Model" then return end; task.wait(.1)
+        local c=GC(); if not c then return end
+        local tool=c:FindFirstChildOfClass("Tool")
+        if not tool then local bp=LP:FindFirstChildOfClass("Backpack");if bp then for _,x in ipairs(bp:GetChildren()) do if x:IsA("Tool") and x:FindFirstChild("Handle") then tool=x;break end end end end
+        if not tool then return end
+        local hd=tool:FindFirstChild("Handle"); if not hd then return end
+        local wb=tool.Parent~=c; if wb then tool.Parent=c end
+        for _,p in ipairs(ch:GetDescendants()) do if p:IsA("BasePart") then pcall(function()firetouchinterest(hd,p,0);firetouchinterest(hd,p,1)end) end end
+        if wb then task.wait(.3);tool.Parent=LP:FindFirstChildOfClass("Backpack") end
+    end)
+end})
+
+local _afwC=nil
+GB.DL:AddToggle('d_AntiFirework',{Text='Anti Firework',Default=false,Callback=function(v)
+    if _afwC then _afwC:Disconnect();_afwC=nil end
+    if not v then return end
+    _afwC=workspace.ChildAdded:Connect(function(c)
+        if c.Name~="Firework Model" then return end; task.wait(.1)
+        local mid=c:FindFirstChild("Middle"); if not mid then return end
+        task.spawn(function()
+            while c.Parent do local h=HRP(Char)
+                if h and (mid.Position-h.Position).Magnitude<=15 then h.Velocity=(h.Position-mid.Position).Unit*Vector3.new(1,0,1)*50 end
+                task.wait()
+            end
+        end)
+    end)
+end})
+
+local _acrC=nil
+GB.DL:AddToggle('d_AntiCarry',{Text='Anti Carry',Default=false,Callback=function(v)
+    if _acrC then _acrC:Disconnect();_acrC=nil end
+    if not v then return end
+    local function setup()
+        local c=LP.Character or LP.CharacterAdded:Wait()
+        local rag=c:WaitForChild("Ragdolled",5);local h=HUM(c)
+        if not rag or not h then return end
+        rag:GetPropertyChangedSignal("Value"):Connect(function() if rag.Value then h:ChangeState(Enum.HumanoidStateType.Dead) end end)
+    end
+    setup();_acrC=LP.CharacterAdded:Connect(function()task.wait(.1);setup()end)
+end})
+
+local _afC=nil
+GB.DR:AddToggle('d_AntiFling',{Text='Anti Fling',Default=false,Callback=function(v)
+    if _afC then _afC:Disconnect();_afC=nil end
+    if not v then
+        for _,p in ipairs(Players:GetPlayers()) do if p~=LP and p.Character then
+            for _,x in pairs(p.Character:GetDescendants()) do if x:IsA("BasePart") then x.CanCollide=true end end
+        end end;return
+    end
+    _afC=RunService.Stepped:Connect(function()
+        for _,p in ipairs(Players:GetPlayers()) do if p~=LP and p.Character then
+            for _,x in pairs(p.Character:GetDescendants()) do if x:IsA("BasePart") then x.CanCollide=false end end
+        end end
+    end)
+end})
+
+local _avC=nil;local _avOn=false;local _avTp=false
+GB.DR:AddToggle('d_AntiVoid',{Text='Anti Void',Default=false,Callback=function(v)
+    _avOn=v;if _avC then _avC:Disconnect();_avC=nil end
+    if not v then workspace.FallenPartsDestroyHeight=-500;return end
+    workspace.FallenPartsDestroyHeight=math.huge
+    local function start()
+        _avC=RunService.Heartbeat:Connect(function()
+            local h=HRP(Char);if h and _avTp and h.Position.Y<=40 then h.CFrame=CFrame.new(-210,85,56) end
+        end)
+    end;start();LP.CharacterAdded:Connect(function()task.wait(.1);start()end)
+end})
+GB.DR:AddToggle('d_AVTp',{Text='TP Back on Void',Default=false,Callback=function(v)_avTp=v end})
+
+local _agtK="G"
+GB.DR:AddToggle('d_AntiGoto',{Text='Anti Goto (void-escape)',Default=false,Callback=function(v)
+    if v then Library:Notify({Title='Anti Goto',Description='Press '.._agtK..' to escape.',Duration=4}) end
+end})
+GB.DR:AddInput('d_AGKey',{Default='G',Numeric=false,Finished=true,Text='Anti Goto Key',Placeholder='G',Callback=function(v)_agtK=v:sub(1,1):upper()end})
+
+UserInputService.InputBegan:Connect(function(i,g)
+    if g then return end
+    if Library.Toggles.d_AntiGoto.Value then
+        local ok,key=pcall(function()return Enum.KeyCode[_agtK]end)
+        if ok and i.KeyCode==key then
+            local h=HRP(Char);if h then local sv=h.CFrame;h.CFrame=CFrame.new(h.Position.X,-999999,h.Position.Z);task.wait(.2);h.CFrame=sv end
+        end
+    end
+end)
+
+local _invOn=false
+GB.DR:AddToggle('d_Invisible',{Text='Invisible (invischair)',Default=false,Callback=function(v)
+    _invOn=v;local c=GC(); if not c then return end
+    if not v then
+        local ic=workspace:FindFirstChild("invischair");if ic then ic:Destroy() end
+        local hd=c:FindFirstChild("Head");if hd then local bb=hd:FindFirstChildOfClass("BillboardGui");if bb then bb:Destroy() end end
+        for _,x in ipairs(workspace:GetDescendants()) do if x:IsA("Seat") and x.Name~="invischair" then x.Disabled=false end end;return
+    end
+    for _,x in ipairs(workspace:GetDescendants()) do if x:IsA("Seat") and x.Name~="invischair" then x.Disabled=true end end
+    local h=HRP(c); if not h then return end
+    local sv=h.CFrame;c:MoveTo(Vector3.new(-25.95,84,3537.55));task.wait(.15)
+    local seat=Instance.new("Seat",workspace);seat.Anchored=false;seat.CanCollide=false;seat.Name="invischair";seat.Transparency=1;seat.Position=Vector3.new(-25.95,84,3537.55)
+    local w=Instance.new("Weld",seat);w.Part0=seat;w.Part1=c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso")
+    task.wait();seat.CFrame=sv
+    local hd=c:FindFirstChild("Head");if hd then
+        local bb=Instance.new("BillboardGui");bb.Adornee=hd;bb.Size=UDim2.new(2,0,1,0);bb.StudsOffset=Vector3.new(0,3,0);bb.AlwaysOnTop=true
+        local lbl=Instance.new("TextLabel",bb);lbl.Text="[ INVISIBLE ]";lbl.Size=UDim2.new(1,0,1,0);lbl.TextSize=20;lbl.TextColor3=Color3.fromRGB(0,255,255);lbl.BackgroundTransparency=1;bb.Parent=hd
+    end
+end})
+LP.CharacterAdded:Connect(function()
+    task.wait(.5);if _invOn then Library.Toggles.d_Invisible:SetValue(false);task.wait(.1);Library.Toggles.d_Invisible:SetValue(true) end
+end)
+
+GB.DR:AddButton({Text='Remove All Traps', Func=function()
+    if _atA then Library:Notify({Title='Error',Description='Disable Anti Trap first!',Duration=3});return end
+    local found=false
+    for _,v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") and v.Parent and v.Parent.Name=="Spike Trap" then
+            local tt=v:FindFirstChildWhichIsA("TouchTransmitter");local h=HRP(Char)
+            if tt and h then pcall(function()firetouchinterest(h,v,0);firetouchinterest(h,v,1)end);task.wait(.1);v.Parent:Destroy();found=true end
+        end
+    end
+    Library:Notify({Title='Traps',Description=found and 'Removed!' or 'None found.',Duration=3})
+end})
+
+-- ══════════════════════════════════════════════════════════════
+-- MOVEMENT TAB
+-- ══════════════════════════════════════════════════════════════
+GB.VL:AddToggle('v_SpeedTgl',{Text='Speed',Default=false,Callback=function()end})
+GB.VL:AddSlider('v_SpeedVal',{Min=16,Default=100,Max=500,Text='Speed',Rounding=0,Callback=function()end})
+GB.VL:AddToggle('v_JumpTgl',{Text='Jump Power',Default=false,Callback=function()end})
+GB.VL:AddSlider('v_JumpVal',{Min=50,Default=200,Max=500,Text='Jump Power',Rounding=0,Callback=function()end})
+GB.VL:AddToggle('v_FOVTgl',{Text='FOV',Default=false,Callback=function()end})
+GB.VL:AddSlider('v_FOVVal',{Min=70,Default=70,Max=120,Text='FOV',Rounding=0,Callback=function()end})
+RunService.Heartbeat:Connect(function()
+    local h=HUM(Char);if not h then return end
+    if Library.Toggles.v_SpeedTgl.Value then h.WalkSpeed=Library.Options.v_SpeedVal.Value end
+    if Library.Toggles.v_JumpTgl.Value  then h.JumpPower=Library.Options.v_JumpVal.Value end
+    if Library.Toggles.v_FOVTgl.Value   then Cam.FieldOfView=Library.Options.v_FOVVal.Value end
+end)
+
+local _ijC=nil
+GB.VL:AddToggle('v_InfJump',{Text='Infinite Jump',Default=false,Callback=function(v)
+    if _ijC then _ijC:Disconnect();_ijC=nil end
+    if v then _ijC=UserInputService.JumpRequest:Connect(function()local h=HUM(Char);if h then h:ChangeState(Enum.HumanoidStateType.Jumping)end end) end
+end})
+
+local _bhA=false;local _bhD=.5
+GB.VL:AddToggle('v_BunnyHop',{Text='Bunny Hop',Default=false,Callback=function(v)
+    _bhA=v;if v then task.spawn(function()
+        while _bhA do local h=HUM(Char);if h then h:ChangeState(Enum.HumanoidStateType.Jumping)end;task.wait(_bhD) end
+    end)end
+end})
+GB.VR:AddSlider('v_BHDelay',{Min=1,Default=5,Max=30,Text='Bunny Delay (÷10)',Rounding=0,Callback=function(v)_bhD=v/10 end})
+
+local _ncC=nil
+GB.VL:AddToggle('v_NoClip',{Text='No Clip',Default=false,Callback=function(v)
+    if _ncC then _ncC:Disconnect();_ncC=nil end
+    if not v then local c=GC();if c then for _,p in pairs(c:GetDescendants())do if p:IsA("BasePart")then p.CanCollide=true end end end;return end
+    _ncC=RunService.RenderStepped:Connect(function()local c=GC();if c then for _,p in pairs(c:GetDescendants())do if p:IsA("BasePart")then p.CanCollide=false end end end end)
+end})
+
+local _flH=5;local _flOn=false;local _flC=nil
+GB.VL:AddToggle('v_Float',{Text='Float',Default=false,Callback=function(v)
+    _flOn=v;if _flC then _flC:Disconnect();_flC=nil end
+    if not v then local h=HUM(Char);if h then h.HipHeight=0 end;return end
+    local function start(c) task.wait(1);local h=HUM(c) or c:WaitForChild("Humanoid",5)
+        if not h or not _flOn then return end;local b,d=0,1
+        _flC=RunService.Heartbeat:Connect(function(dt)
+            if not _flOn or not h or not h.Parent then _flC:Disconnect();_flC=nil;return end
+            b=b+dt*d*2;if b>1 then b=1;d=-1 elseif b<-1 then b=-1;d=1 end;h.HipHeight=_flH+b
+        end)
+    end;if GC()then start(GC())end;LP.CharacterAdded:Connect(start)
+end})
+GB.VR:AddSlider('v_FloatH',{Min=1,Default=5,Max=50,Text='Float Height',Rounding=0,Callback=function(v)_flH=v end})
+
+local _dshS=90;local _dshD=0;local _dshG=false;local _dshOk=true
+local _dshAnim=Instance.new("Animation");_dshAnim.AnimationId="rbxassetid://6489881016"
+GB.VL:AddToggle('v_Dash',{Text='Custom Dash (E key)',Default=false,Callback=function(v)
+    if v then Library:Notify({Title='Dash',Description='Press E to dash.',Duration=3})end
+end})
+GB.VR:AddSlider('v_DashSpd',{Min=10,Default=90,Max=500,Text='Dash Speed',Rounding=0,Callback=function(v)_dshS=v end})
+GB.VR:AddSlider('v_DashDly',{Min=0,Default=0,Max=50,Text='Dash Delay (÷10)',Rounding=0,Callback=function(v)_dshD=v/10 end})
+GB.VR:AddToggle('v_DashNoGrav',{Text='No Gravity Dash',Default=false,Callback=function(v)_dshG=v end})
+UserInputService.InputBegan:Connect(function(i,g)
+    if g or i.KeyCode~=Enum.KeyCode.E or not Library.Toggles.v_Dash.Value or not _dshOk then return end
+    local c=GC();local h=HUM(c);local hr=HRP(c);if not h or not hr then return end
+    _dshOk=false;pcall(function()h:LoadAnimation(_dshAnim):Play()end)
+    local bv=Instance.new("BodyVelocity");bv.MaxForce=_dshG and Vector3.new(20000,20000,20000) or Vector3.new(20000,0,20000)
+    local d=h.MoveDirection.Magnitude>0 and h.MoveDirection*_dshS or hr.CFrame.LookVector*_dshS
+    bv.Velocity=_dshG and d+Vector3.new(0,50,0) or d;bv.Parent=hr;game:GetService("Debris"):AddItem(bv,.2)
+    task.wait(_dshD);_dshOk=true
+end)
+
+local _sprOn=false; local _sprS=100
+
+GB.VL:AddToggle('v_Sprint',{Text='Custom Sprint (Shift)',Default=false,Callback=function(v)_sprOn=v end})
+GB.VR:AddSlider('v_SprintSpd',{Min=16,Default=100,Max=500,Text='Sprint Speed',Rounding=0,Callback=function(v)_sprS=v end})
+RunService.Heartbeat:Connect(function()
+    if not _sprOn then return end;local h=HUM(Char);if not h then return end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then h.WalkSpeed=_sprS
+    elseif not Library.Toggles.v_SpeedTgl.Value then h.WalkSpeed=16 end
+end)
+
+-- INFINITE STAMINA
+-- Disables the game's stamina LocalScript and loads the real sprint animation
+local _infStamInpBegan = nil
+local _infStamInpEnded = nil
+local _infStamAnim     = nil
+local _infStamScript   = nil
+
+GB.VL:AddToggle('v_InfStam',{Text='Infinite Stamina',Default=false,Callback=function(v)
+    if _infStamInpBegan then _infStamInpBegan:Disconnect(); _infStamInpBegan=nil end
+    if _infStamInpEnded then _infStamInpEnded:Disconnect(); _infStamInpEnded=nil end
+    if _infStamAnim     then _infStamAnim:Stop();           _infStamAnim=nil     end
+
+    if not v then
+        if _infStamScript and _infStamScript.Parent then
+            _infStamScript.Enabled = true
+        end
+        return
+    end
+
+    local c   = LP.Character or LP.CharacterAdded:Wait()
+    local hum = c:WaitForChild("Humanoid")
+
+    -- Disable the game's own sprint/stamina LocalScript
+    local sprintingGui = LP.PlayerGui:FindFirstChild("Sprinting")
+    if sprintingGui then
+        local ls = sprintingGui:FindFirstChild("Sprinting")
+        if ls then ls.Enabled = false; _infStamScript = ls end
+    end
+
+    -- Load the exact sprint animation the game uses
+    local sprintAnim = Instance.new("Animation")
+    sprintAnim.AnimationId = "rbxassetid://16985733241"
+    local loaded = hum:WaitForChild("Animator"):LoadAnimation(sprintAnim)
+    _infStamAnim = loaded
+
+    _infStamInpBegan = UserInputService.InputBegan:Connect(function(input, gpe)
+        if gpe or input.KeyCode ~= Enum.KeyCode.LeftShift then return end
+        local h = HUM(LP.Character); if not h then return end
+        if not _sprOn and not Library.Toggles.v_SpeedTgl.Value then h.WalkSpeed = 20 end
+        loaded:Play()
+    end)
+
+    _infStamInpEnded = UserInputService.InputEnded:Connect(function(input)
+        if input.KeyCode ~= Enum.KeyCode.LeftShift then return end
+        local h = HUM(LP.Character); if not h then return end
+        if not _sprOn and not Library.Toggles.v_SpeedTgl.Value then h.WalkSpeed = 14 end
+        loaded:Stop()
+    end)
+
+    Library:Notify({Title='Infinite Stamina', Description='Sprint forever — stamina disabled!', Duration=3})
+end})
+
+local _slC=nil
+GB.VL:AddToggle('v_Shiftlock',{Text='Shiftlock',Default=false,Callback=function(v)
+    if _slC then _slC:Disconnect();_slC=nil end
+    if not v then local h=HUM(Char);if h then h.AutoRotate=true end;Cam.CFrame=Cam.CFrame*CFrame.new(-1.7,0,0);return end
+    _slC=RunService.RenderStepped:Connect(function()
+        local c=GC();local h=HUM(c);local hr=HRP(c);if not h or not hr then return end
+        h.AutoRotate=false
+        hr.CFrame=CFrame.new(hr.Position,hr.Position+Vector3.new(Cam.CFrame.LookVector.X*900000,hr.Position.Y,Cam.CFrame.LookVector.Z*900000))
+        Cam.CFrame=Cam.CFrame*CFrame.new(1.7,0,0)
+    end)
+end})
+
+local _tpC=nil
+GB.VL:AddToggle('v_TpTool',{Text='Teleport Tool',Default=false,Callback=function(v)
+    if _tpC then _tpC:Disconnect();_tpC=nil end
+    local bp=LP:FindFirstChildOfClass("Backpack");if bp then local t=bp:FindFirstChild("TpTool");if t then t:Destroy()end end
+    if not v then return end
+    local function make()
+        local tool=Instance.new("Tool");tool.Name="TpTool";tool.TextureId="rbxassetid://91197596847718";tool.RequiresHandle=false
+        tool.Parent=LP:FindFirstChildOfClass("Backpack")
+        tool.Equipped:Connect(function(m)
+            m.Button1Down:Connect(function()if m.Target then local c=LP.Character;if c then task.wait(.1);c:MoveTo(m.Hit.p)end end end)
+        end)
+    end;make();_tpC=LP.CharacterAdded:Connect(function()task.defer(make)end)
+end})
+
+local _fzC=nil
+GB.VR:AddToggle('v_FreezeAll',{Text='Freeze All Players',Default=false,Callback=function(v)
+    if _fzC then _fzC:Disconnect();_fzC=nil end
+    if not v then
+        for _,p in ipairs(Players:GetPlayers())do if p~=LP and p.Character then for _,x in pairs(p.Character:GetDescendants())do if x:IsA("BasePart")then x.Anchored=false end end end end;return
+    end
+    _fzC=RunService.Heartbeat:Connect(function()
+        for _,p in ipairs(Players:GetPlayers())do if p~=LP and p.Character and OK(p.Name) then for _,x in pairs(p.Character:GetDescendants())do if x:IsA("BasePart")then x.Anchored=true end end end end;task.wait(1)
+    end)
+end})
+
+local _sfA=0
+local StTgl=GB.VR:AddToggle('v_Strafe',{Text='Target Strafe',Default=false,Callback=function()end})
+StTgl:AddKeyPicker('v_StrafeKey',{NoUI=false,Default='Z',Text='Strafe',SyncToggleState=true,Mode='Toggle',Callback=function()end,ChangedCallback=function()end})
+GB.VR:AddSlider('v_StrafeR',{Min=5,Default=10,Max=30,Text='Strafe Radius',Rounding=0,Callback=function()end})
+GB.VR:AddSlider('v_StrafeRange',{Min=10,Default=30,Max=100,Text='Search Range',Rounding=0,Callback=function()end})
+RunService.Heartbeat:Connect(function(dt)
+    if not Library.Toggles.v_Strafe.Value then return end
+    local mh=HRP(Char);if not mh then return end
+    local tp=Nearest(Library.Options.v_StrafeRange.Value);if not tp or not tp.Character then return end
+    local th=HRP(tp.Character);if not th then return end
+    _sfA=_sfA+dt*1.5;local r=Library.Options.v_StrafeR.Value
+    mh.CFrame=CFrame.new(th.Position+Vector3.new(math.cos(_sfA)*r,0,math.sin(_sfA)*r),th.Position)
+end)
+
+-- ══════════════════════════════════════════════════════════════
+-- VISUAL TAB
+-- ══════════════════════════════════════════════════════════════
+GB.WL:AddToggle('w_RTX',{Text='Better Graphics (RTX)',Default=false,Callback=function(v)
+    if v then
+        local b=Instance.new("BloomEffect");b.Name="RTX_B";b.Intensity=.1;b.Threshold=0;b.Size=100;b.Parent=Lighting
+        local bl=Instance.new("BlurEffect");bl.Name="RTX_Bl";bl.Size=2;bl.Parent=Lighting
+        local sr=Instance.new("SunRaysEffect");sr.Name="RTX_Sr";sr.Intensity=.05;sr.Parent=Lighting
+        local cc=Instance.new("ColorCorrectionEffect");cc.Name="RTX_Cc";cc.Saturation=.05;cc.TintColor=Color3.fromRGB(255,224,219);cc.Parent=Lighting
+        local sky=Instance.new("Sky");sky.Name="RTX_Sky";sky.SkyboxUp="rbxassetid://323493360";sky.SkyboxLf="rbxassetid://323494252";sky.SkyboxBk="rbxassetid://323494035";sky.SkyboxFt="rbxassetid://323494130";sky.SkyboxDn="rbxassetid://323494368";sky.SkyboxRt="rbxassetid://323494067";sky.SunAngularSize=14;sky.Parent=Lighting
+        Lighting.Brightness=2.14;Lighting.ExposureCompensation=.24;Lighting.ShadowSoftness=0
+    else
+        for _,x in pairs(Lighting:GetChildren())do if x.Name:sub(1,4)=="RTX_" then x:Destroy()end end
+        Lighting.Brightness=1;Lighting.ExposureCompensation=0;Lighting.ShadowSoftness=.5
+    end
+end})
+
+GB.WL:AddDropdown('w_TimeDD',{Values={"Day","Night"},Default=1,Text='Time of Day',Multi=false,Callback=function(v)Lighting.ClockTime=v=="Day" and 14 or 21 end})
+
+local _rnC=nil;local _rnG=nil;local _rnS=nil
+GB.WL:AddToggle('w_Rain',{Text='Rain',Default=false,Callback=function(v)
+    if _rnC then _rnC:Disconnect();_rnC=nil end
+    if _rnG then _rnG:Destroy();_rnG=nil end
+    if _rnS then _rnS:Destroy();_rnS=nil end
+    if not v then Lighting.OutdoorAmbient=Color3.fromRGB(127,127,127);Lighting.FogEnd=100000;return end
+    Lighting.OutdoorAmbient=Color3.fromRGB(40,40,50);Lighting.Brightness=1.2;Lighting.FogStart=0;Lighting.FogEnd=200;Lighting.FogColor=Color3.fromRGB(100,100,120)
+    _rnG=Instance.new("ScreenGui");_rnG.Name="RainGui";_rnG.IgnoreGuiInset=true;_rnG.ResetOnSpawn=false;_rnG.Parent=LP:WaitForChild("PlayerGui")
+    _rnS=Instance.new("Sound");_rnS.SoundId="rbxassetid://1516791621";_rnS.Looped=true;_rnS.Volume=1;_rnS.Parent=game:GetService("SoundService");_rnS:Play()
+    _rnC=RunService.RenderStepped:Connect(function()
+        for _=1,5 do
+            local img=Instance.new("ImageLabel");img.Image="rbxassetid://112095674791014";img.BackgroundTransparency=1;img.Size=UDim2.new(0,4,0,20)
+            img.Position=UDim2.new(math.random(),0,-.05,0);img.ImageTransparency=.5;img.Parent=_rnG
+            local tw=TweenService:Create(img,TweenInfo.new(1.5,Enum.EasingStyle.Linear),{Position=UDim2.new(img.Position.X.Scale,0,1.1,0)})
+            tw:Play();tw.Completed:Connect(function()img:Destroy()end)
+        end
+    end)
+end})
+
+local _lgC=nil;local _lgT=0
+GB.WL:AddToggle('w_Lightning',{Text='Lightning',Default=false,Callback=function(v)
+    if _lgC then _lgC:Disconnect();_lgC=nil end
+    if not v then return end;_lgT=0
+    _lgC=RunService.RenderStepped:Connect(function(dt)
+        _lgT=_lgT+dt;if _lgT<3 then return end;_lgT=0
+        local snd=Instance.new("Sound");snd.SoundId="rbxassetid://1079408535";snd.Volume=1;snd.Parent=game:GetService("SoundService");snd:Play();game:GetService("Debris"):AddItem(snd,3)
+        local prev=Lighting.Brightness;Lighting.Brightness=prev+3;task.delay(.1,function()Lighting.Brightness=prev end)
+    end)
+end})
+
+GB.WL:AddToggle('w_HideTrees',{Text='Hide Trees',Default=false,Callback=function(v)
+    for _,x in ipairs(workspace:GetDescendants())do if x:IsA("Model") and x.Name=="Cyber Tree" then
+        for _,p in ipairs(x:GetDescendants())do if p:IsA("BasePart")then p.Transparency=v and 1 or 0 end end
+    end end
+end})
+
+GB.WL:AddToggle('w_TransWalls',{Text='Transparent Walls',Default=false,Callback=function(v)
+    for _,x in ipairs(workspace:GetDescendants())do
+        if x:IsA("BasePart") and not Players:GetPlayerFromCharacter(x.Parent) and x.Name~="Terrain" then
+            if v then x:SetAttribute("OT",x.Transparency);x.Material=Enum.Material.ForceField
+            else local o=x:GetAttribute("OT");if o then x.Transparency=o;x:SetAttribute("OT",nil)end end
+        end
+    end
+end})
+
+local _nsV={};local _nsC=nil
+local _fogOriginals = {}
+GB.WL:AddToggle('w_NoFog',{Text='No Fog',Default=false,Callback=function(v)
+    if v then
+        -- Save and nuke the built-in fog properties
+        _fogOriginals.FogEnd       = Lighting.FogEnd
+        _fogOriginals.FogStart     = Lighting.FogStart
+        _fogOriginals.FogColor     = Lighting.FogColor
+        Lighting.FogEnd            = math.huge
+        Lighting.FogStart          = math.huge
+
+        -- Remove Atmosphere (controls density/haze/glare fog)
+        for _, obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("Atmosphere") then
+                _fogOriginals.AtmosphereDensity   = obj.Density
+                _fogOriginals.AtmosphereHaze      = obj.Haze
+                _fogOriginals.AtmosphereGlare     = obj.Glare
+                _fogOriginals.AtmosphereOffset    = obj.Offset
+                obj.Density = 0
+                obj.Haze    = 0
+                obj.Glare   = 0
+                obj.Offset  = 0
+            end
+        end
+
+        -- Remove any BlurEffect or DepthOfFieldEffect which fake fog
+        for _, obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("BlurEffect") or obj:IsA("DepthOfFieldEffect") then
+                obj:SetAttribute("_noFogHidden", true)
+                obj.Enabled = false
+            end
+        end
+
+        -- Watch for new Atmosphere/fog instances added while toggle is on
+        _fogOriginals.addedConn = Lighting.ChildAdded:Connect(function(obj)
+            if obj:IsA("Atmosphere") then
+                obj.Density = 0; obj.Haze = 0; obj.Glare = 0; obj.Offset = 0
+            elseif obj:IsA("BlurEffect") or obj:IsA("DepthOfFieldEffect") then
+                obj.Enabled = false
+            end
+        end)
+
+    else
+        -- Restore everything
+        Lighting.FogEnd   = _fogOriginals.FogEnd   or 100000
+        Lighting.FogStart = _fogOriginals.FogStart  or 0
+        if _fogOriginals.FogColor then Lighting.FogColor = _fogOriginals.FogColor end
+
+        for _, obj in ipairs(Lighting:GetChildren()) do
+            if obj:IsA("Atmosphere") then
+                obj.Density = _fogOriginals.AtmosphereDensity  or 0.395
+                obj.Haze    = _fogOriginals.AtmosphereHaze     or 0
+                obj.Glare   = _fogOriginals.AtmosphereGlare    or 0
+                obj.Offset  = _fogOriginals.AtmosphereOffset   or 0
+            elseif (obj:IsA("BlurEffect") or obj:IsA("DepthOfFieldEffect"))
+                    and obj:GetAttribute("_noFogHidden") then
+                obj.Enabled = true
+                obj:SetAttribute("_noFogHidden", nil)
+            end
+        end
+
+        if _fogOriginals.addedConn then
+            _fogOriginals.addedConn:Disconnect()
+            _fogOriginals.addedConn = nil
+        end
+        table.clear(_fogOriginals)
+    end
+end})
+
+GB.WL:AddToggle('w_NoSound',{Text='No Sound',Default=false,Callback=function(v)
+    if _nsC then _nsC:Disconnect();_nsC=nil end
+    if v then
+        for _,s in ipairs(workspace:GetDescendants())do if s:IsA("Sound") then if not _nsV[s]then _nsV[s]=s.Volume end;s.Volume=0 end end
+        _nsC=workspace.DescendantAdded:Connect(function(s)if s:IsA("Sound")then s.Volume=0 end end)
+    else for s,val in pairs(_nsV)do pcall(function()s.Volume=val end)end;table.clear(_nsV) end
+end})
+
+local _espC=nil;local _espLast=0
+GB.WR:AddToggle('w_ESP',{Text='ESP',Default=false,Callback=function(v)
+    if _espC then _espC:Disconnect();_espC=nil end
+    for _,p in ipairs(Players:GetPlayers())do if p.Character then local h=HUM(p.Character);if h then local t=h:FindFirstChild("EspTag");if t then t:Destroy()end end end end
+    if not v then return end
+    _espC=RunService.Heartbeat:Connect(function()
+        if tick()-_espLast<1 then return end;_espLast=tick()
+        for _,p in ipairs(Players:GetPlayers())do
+            if p==LP or not p.Character then continue end
+            local h=HUM(p.Character);local hr=HRP(p.Character);if not h or not hr then continue end
+            local old=h:FindFirstChild("EspTag");if old then old:Destroy()end
+            local bb=Instance.new("BillboardGui");bb.Name="EspTag";bb.Adornee=hr;bb.Size=UDim2.new(0,200,0,50);bb.AlwaysOnTop=true;bb.StudsOffset=Vector3.new(0,2,0);bb.MaxDistance=math.huge
+            local lbl=Instance.new("TextLabel",bb);lbl.Size=UDim2.new(1,0,1,0);lbl.BackgroundTransparency=1;lbl.TextColor3=Color3.fromRGB(255,255,153);lbl.TextSize=16;lbl.Font=Enum.Font.SourceSansBold
+            local mh=HRP(Char);local dist=mh and math.floor((mh.Position-hr.Position).Magnitude) or "?"
+            lbl.Text=("[%s] HP:%d Dist:%s"):format(p.DisplayName,math.floor(h.Health),tostring(dist));bb.Parent=h
+        end
+    end)
+end})
+
+local _charID=156;local _lastID=0;local _charOn=false;local _charC=nil;local _charM=nil
+GB.WR:AddInput('w_CharUser',{Default='builderman',Numeric=false,Finished=true,Text='Char Username',Placeholder='username',Callback=function(v)
+    task.spawn(function()local ok,id=pcall(function()return Players:GetUserIdFromNameAsync(v)end);if ok and id then _charID=id end end)
+end})
+GB.WR:AddToggle('w_Char',{Text='Clone Appearance',Default=false,Callback=function(v)
+    _charOn=v;if _charC then _charC:Disconnect();_charC=nil end;if _charM then _charM:Disconnect();_charM=nil end
+    if not v then _lastID=0
+        local ok,d=pcall(function()return Players:GetHumanoidDescriptionFromUserId(LP.UserId)end)
+        if ok and d then local c=GC();local h=HUM(c);if h then pcall(function()LP:ClearCharacterAppearance();h:ApplyDescriptionClientServer(d)end)end end;return
+    end
+    local function apply(id)
+        local ok,d=pcall(function()return Players:GetHumanoidDescriptionFromUserId(id)end);if not ok then return end
+        local function go()local c=GC();local h=HUM(c);if not h then return end;pcall(function()LP:ClearCharacterAppearance();h:ApplyDescriptionClientServer(d)end)end
+        go();if _charC then _charC:Disconnect()end;_charC=LP.CharacterAdded:Connect(function()task.wait(.4);go()end)
+    end
+    _charM=RunService.RenderStepped:Connect(function()if _charID~=0 and _charID~=_lastID then _lastID=_charID;apply(_charID)end end)
+end})
+
+GB.WR:AddButton({Text='Load F3X',Func=function()loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/f3x.lua"))();Library:Notify({Title='F3X',Description='Loaded!',Duration=3})end})
+GB.WR:AddToggle('w_RemoveAvatars',{Text='Remove Avatars',Default=false,Callback=function(v)
+    for _,p in ipairs(Players:GetPlayers())do if p~=LP and p.Character then
+        for _,x in ipairs(p.Character:GetDescendants())do if x:IsA("BasePart") or x:IsA("Decal") then x.Transparency=v and 1 or 0 end end
+    end end
+end})
+
+-- ══════════════════════════════════════════════════════════════
+-- MISC TAB
+-- ══════════════════════════════════════════════════════════════
+local _klA=false;local _klCreated=false;local _klPub=false
+
+local function _klLog(weaponName, victimName, victimHP)
+    if not _klA then return end
+    local msg = string.format("[KL] %s → %s (%.0f HP left) [%s]",
+        LP.DisplayName, victimName, victimHP, weaponName)
+    if _klPub then Say(msg) else Sys(msg, Color3.fromRGB(250,128,114)) end
+end
+
+-- Hook a single tool's DamageRemote so we intercept every FireServer call
+local _klHooked = {}  -- keyed by remote instance so we don't double-hook
+local function _klHookTool(tool)
+    local remote = tool:FindFirstChild("DamageRemote")
+    if not remote or _klHooked[remote] then return end
+    _klHooked[remote] = true
+
+    -- Wrap FireServer: the first argument is always the target Humanoid
+    local oldFire = remote.FireServer
+    remote.FireServer = function(self, hum, ...)
+        -- call the original first so the hit still happens
+        oldFire(self, hum, ...)
+        if not _klA then return end
+        if not hum or not hum.Parent then return end
+        -- check if this hit killed them (health <= 0 or drops to ≤ 0 this frame)
+        task.defer(function()
+            if not hum or not hum.Parent then return end
+            local victim = Players:GetPlayerFromCharacter(hum.Parent)
+            if not victim or victim == LP then return end
+            -- log every hit that brings them to 0 or logs the kill blow
+            if hum.Health <= 0 then
+                _klLog(tool.Name, victim.DisplayName, 0)
+            end
+        end)
+    end
+end
+
+-- Watch for tools entering character or backpack and hook them
+local function _klWatchContainer(container)
+    for _, v in ipairs(container:GetChildren()) do
+        if v:IsA("Tool") then _klHookTool(v) end
+    end
+    container.ChildAdded:Connect(function(v)
+        if v:IsA("Tool") then _klHookTool(v) end
+    end)
+end
+
+GB.XL:AddToggle('x_KillLogger',{Text='Kill Logger',Default=false,Callback=function(v)
+    _klA=v
+    if not v or _klCreated then return end
+    _klCreated=true
+
+    -- Hook tools already in inventory
+    _klWatchContainer(LP.Backpack)
+    if LP.Character then _klWatchContainer(LP.Character) end
+
+    -- Re-hook on respawn (new backpack instance each time)
+    LP.CharacterAdded:Connect(function(c)
+        task.wait(0.3)
+        _klWatchContainer(LP:WaitForChild("Backpack"))
+        _klWatchContainer(c)
+    end)
+
+    -- Also hook tools other players pick up so we can still detect their HP drop
+    -- when WE fire at them (victim humanoid health checked in the hook above)
+    -- No extra work needed — the hook lives on our remote object
+end})
+GB.XR:AddToggle('x_KLPub',{Text='Kill Logger: Public',Default=false,Callback=function(v)_klPub=v end})
+
+local _jlJ=nil;local _jlL=nil;local _jlM="Both"
+GB.XL:AddToggle('x_JoinLogger',{Text='Join Logger',Default=false,Callback=function(v)
+    if _jlJ then _jlJ:Disconnect();_jlJ=nil end;if _jlL then _jlL:Disconnect();_jlL=nil end
+    if not v then return end
+    _jlJ=Players.PlayerAdded:Connect(function(p)if _jlM=="Join" or _jlM=="Both" then Sys("[ + ] "..p.DisplayName.." joined",Color3.fromRGB(0,255,0))end end)
+    _jlL=Players.PlayerRemoving:Connect(function(p)if _jlM=="Exit" or _jlM=="Both" then Sys("[ - ] "..p.DisplayName.." left",Color3.fromRGB(255,0,0))end end)
+end})
+GB.XR:AddDropdown('x_JLMode',{Values={"Both","Join Only","Leave Only"},Default=1,Text='Logger Mode',Multi=false,Callback=function(v)_jlM=v=="Join Only" and "Join" or v=="Leave Only" and "Exit" or "Both" end})
+
+local _flA=false
+GB.XL:AddToggle('x_FakeLag',{Text='Fake Lag',Default=false,Callback=function(v)
+    _flA=v;if v then task.spawn(function()
+        while _flA do local h=HRP(Char);if h then h.Anchored=not h.Anchored end;task.wait(.4) end
+        local h=HRP(Char);if h then h.Anchored=false end
+    end)end
+end})
+
+local _spA=false;local _spD=.1
+GB.XL:AddToggle('x_SpamSound',{Text='Spam Sound',Default=false,Callback=function(v)
+    _spA=v;if v then task.spawn(function()
+        while _spA do for _,s in ipairs(workspace:GetDescendants())do if s:IsA("Sound")then s.Volume=math.huge;s:Play()end end;task.wait(_spD) end
+    end)end
+end})
+GB.XR:AddSlider('x_SpamDly',{Min=1,Default=1,Max=30,Text='Spam Delay (÷10)',Rounding=0,Callback=function(v)_spD=v/10 end})
+
+local _abOn=false;local _abPos=nil;local _abDC=nil;local _abRC=nil
+GB.XL:AddToggle('x_AutoBack',{Text='Auto Back (after death)',Default=false,Callback=function(v)
+    _abOn=v;if _abDC then _abDC:Disconnect();_abDC=nil end;if _abRC then _abRC:Disconnect();_abRC=nil end
+    if not v then return end
+    local function setupD(c)local h=HUM(c) or c:WaitForChild("Humanoid",5);if not h then return end
+        h.Died:Connect(function()local hr=HRP(c);_abPos=hr and hr.Position or nil end)
+    end
+    _abDC=LP.CharacterAdded:Connect(setupD)
+    _abRC=LP.CharacterAdded:Connect(function(c)task.wait(.5)
+        if _abPos then local hr=HRP(c);if hr then hr.CFrame=CFrame.new(_abPos)end end;setupD(c)
+    end);if GC()then setupD(GC())end
+end})
+
+local _dictA=false;local _dictSL=false
+GB.XL:AddToggle('x_Dict',{Text='Dictionary (:search word)',Default=false,Callback=function(v)_dictA=v end})
+GB.XR:AddToggle('x_DictSL',{Text='Dict: Safelist Only',Default=false,Callback=function(v)_dictSL=v end})
+GB.XR:AddToggle('x_DisVoid',{Text='Disable Void Height',Default=false,Callback=function(v)workspace.FallenPartsDestroyHeight=v and -math.huge or -500 end})
+
+GB.XL:AddButton({Text='Build Safezone',Func=function()
+    local ctr=Vector3.new(695,573,1839)
+    local fl=Instance.new("Part");fl.Size=Vector3.new(100,1,100);fl.Position=ctr;fl.Anchored=true;fl.Material=Enum.Material.Grass;fl.Parent=workspace
+    for _,d in ipairs({{ctr+Vector3.new(0,5.5,-50),Vector3.new(100,15,1)},{ctr+Vector3.new(0,5.5,50),Vector3.new(100,15,1)},{ctr+Vector3.new(-50,5.5,0),Vector3.new(1,15,100)},{ctr+Vector3.new(50,5.5,0),Vector3.new(1,15,100)}})do
+        local w=Instance.new("Part");w.Size=d[2];w.Position=d[1];w.Anchored=true;w.Material=Enum.Material.Cobblestone;w.Parent=workspace
+    end
+    local cn=Instance.new("Part");cn.Size=Vector3.new(15,1,15);cn.Position=ctr+Vector3.new(0,2,0);cn.Anchored=true;cn.Material=Enum.Material.Neon;cn.Color=Color3.fromRGB(0,255,0);cn.Parent=workspace
+    local pp=Instance.new("ProximityPrompt");pp.ActionText="Return";pp.ObjectText="Safezone";pp.MaxActivationDistance=12;pp.RequiresLineOfSight=false;pp.Parent=cn
+    pp.Triggered:Connect(function()if LP.Character then LP.Character:MoveTo(Vector3.new(-210,81,56))end end)
+    Library:Notify({Title='Safezone',Description='Built!',Duration=3})
+end})
+
+GB.XL:AddButton({Text='FE Dick (Frost Spear Grip)',Func=function()
+    local c=GC();local tool=LP.Backpack:FindFirstChild("Frost Spear") or (c and c:FindFirstChild("Frost Spear"))
+    if not tool then Library:Notify({Title='Error',Description='Need Frost Spear!',Duration=3});return end
+    for _,v in ipairs(c:GetChildren())do if v:IsA("Tool")then v.Parent=LP.Backpack end end;task.wait(.1)
+    for _,v in ipairs(LP.Backpack:GetChildren())do if v:IsA("Tool") and v.Name~="Frost Spear" then v.Parent=c end end
+    local t=LP.Backpack:FindFirstChild("Frost Spear")
+    if t then local ls=t:FindFirstChildWhichIsA("LocalScript");if ls then ls.Enabled=false end
+        t.Parent=c;t.Grip=CFrame.new(1.5,-4,1.5)*CFrame.Angles(math.rad(90),0,0)
+    end
+    for _,v in ipairs(c:GetChildren())do if v:IsA("Tool") and v.Name~="Frost Spear" then v.Parent=LP.Backpack end end
+    Library:Notify({Title='FE Dick',Description='Applied!',Duration=3})
+end})
+
+-- FAKE TRIPLE JUMP (press Q up to 2 extra times while airborne)
+local _tjCount    = 0
+local _tjOnGround = true
+local _tjCooldown = false
+
+RunService.Heartbeat:Connect(function()
+    local hum = HUM(Char)
+    if not hum then return end
+    local onGround = hum.FloorMaterial ~= Enum.Material.Air
+    if onGround and not _tjOnGround then
+        _tjCount    = 0
+        _tjCooldown = false
+    end
+    _tjOnGround = onGround
+end)
+
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.KeyCode ~= Enum.KeyCode.Q then return end
+    local hum = HUM(Char); local hrp = HRP(Char)
+    if not hum or not hrp or hum.Health <= 0 then return end
+    if _tjCooldown then return end
+    if _tjCount >= 2 then return end
+    _tjCooldown = true
+    _tjCount    = _tjCount + 1
+    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    local bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(0, math.huge, 0)
+    bv.Velocity = Vector3.new(0, hum.JumpPower > 0 and hum.JumpPower or 50, 0)
+    bv.Parent   = hrp
+    game:GetService("Debris"):AddItem(bv, 0.12)
+    task.wait(0.15)
+    _tjCooldown = false
+end)
+
+-- ══════════════════════════════════════════════════════════════
+-- EXPLOITS TAB
+-- ══════════════════════════════════════════════════════════════
+GB.EL:AddToggle('e_Disabler',{Text='Script Disabler',Default=false,Callback=function(v)
+    if v then for _,x in ipairs(LP.PlayerScripts:GetChildren())do if x:IsA('LocalScript') and x.Name~='PlayerModule' then pcall(function()x.Disabled=true end)end end
+        Library:Notify({Title='Disabler',Description='Done.',Duration=3})end
+end})
+
+local _fgpC=nil
+GB.EL:AddToggle('e_FreeGP',{Text='Free Gamepass Weapons',Default=false,Callback=function(v)
+    if _fgpC then _fgpC:Disconnect();_fgpC=nil end
+    if not v then return end
+    local function load()
+        repeat task.wait()until LP.Character
+        local ms=LP.PlayerGui:WaitForChild("Menu Screen",2);if not ms then return end
+        local sf=ms:FindFirstChild("Frame") and ms.Frame:FindFirstChild("ScrollingFrame");local rem=ms:FindFirstChild("RemoteEvent");if not sf or not rem then return end
+        local ls=sf:FindFirstChildWhichIsA("LocalScript");if ls then ls.Enabled=false end
+        for _,btn in pairs(sf:GetChildren())do if btn:IsA("ImageButton")then btn.MouseButton1Click:Connect(function()rem:FireServer(btn.Name);ms.Enabled=false end)end end
+    end
+    if LP.PlayerGui:FindFirstChild("Menu Screen")then load()end;_fgpC=LP.CharacterAdded:Connect(load)
+end})
+
+local _agC2=nil;local _agW="Pencil"
+GB.EL:AddToggle('e_AutoGiver',{Text='Auto Giver',Default=false,Callback=function(v)
+    if _agC2 then _agC2:Disconnect();_agC2=nil end
+    if not v then return end
+    _agC2=LP.CharacterAdded:Connect(function()
+        local ms=LP:WaitForChild("PlayerGui"):WaitForChild("Menu Screen",1)
+        if ms and ms:FindFirstChild("RemoteEvent")then ms.RemoteEvent:FireServer(_agW);ms:Destroy()end
+    end)
+end})
+GB.ER:AddDropdown('e_AGWeapon',{Values={"Pencil","Emerald Greatsword","Blood Dagger","Frost Spear","Mace","Steel Sword","Katana","Baseball Bat","Chainsaw","Knife","Pan","Pink Hammer","Scythe","Holloween Dagger"},Default=1,Text='Auto Giver Weapon',Multi=false,Callback=function(v)_agW=v end})
+
+GB.EL:AddButton({Text='Get Firework',Func=function()
+    local h=HRP(GC());if not h then return end;local sv=h.CFrame
+    for _,v in ipairs(workspace:GetDescendants())do if v:IsA("ProximityPrompt") and v.Parent and v.Parent.Name:find("Firework")then
+        h.CFrame=CFrame.new(-173,66,-21);task.wait(.4);pcall(function()fireproximityprompt(v)end);task.wait(.1);h.CFrame=sv
+        Library:Notify({Title='Firework',Description='Got it!',Duration=3});return
+    end end
+    Library:Notify({Title='Firework',Description='Not found.',Duration=3})
+end})
+
+local _drB=true
+GB.EL:AddToggle('e_DropBack',{Text='Drop Tools: Auto Return',Default=true,Callback=function(v)_drB=v end})
+GB.EL:AddButton({Text='Drop Tools',Func=function()
+    local c=GC();local h=HRP(c);local hm=HUM(c);if not h or not hm then return end
+    local sv=h.Position;local has=false
+    for _,v in ipairs(LP.Backpack:GetChildren())do if v:IsA("Tool") and v.CanBeDropped then has=true;break end end
+    if not has then Library:Notify({Title='Drop Tools',Description='No droppable weapons.',Duration=3});return end
+    for _,v in ipairs(LP.Backpack:GetChildren())do if v:IsA("Tool") and v.CanBeDropped and v.Name~="Throwing Knife" then v.Parent=c end end
+    hm:ChangeState(Enum.HumanoidStateType.Dead);task.wait(.2)
+    for _,v in ipairs(c:GetChildren())do if v:IsA("Tool") and v.CanBeDropped then v.Parent=workspace end end
+    if _drB then LP.CharacterAdded:Wait();task.wait(.8);local nh=HRP(LP.Character);if nh then nh.CFrame=CFrame.new(sv)end end
+end})
+
+local _grC=nil;local _grW="All"
+GB.EL:AddToggle('e_GrabTools',{Text='Grab Tools',Default=false,Callback=function(v)
+    if _grC then _grC:Disconnect();_grC=nil end
+    if not v then return end
+    local function try(o)local h=HUM(Char);if h and o:IsA("BackpackItem") and o:FindFirstChild("Handle")then if _grW=="All" or o.Name==_grW then h:EquipTool(o)end end end
+    for _,x in ipairs(workspace:GetChildren())do try(x)end
+    _grC=workspace.ChildAdded:Connect(try);LP.CharacterAdded:Connect(function()task.wait(.5);for _,x in ipairs(workspace:GetChildren())do try(x)end end)
+end})
+GB.ER:AddDropdown('e_GrabWeapon',{Values={"All","Steel Sword","Holloween Dagger","Grenade 2","Throwing Knife","Firework"},Default=1,Text='Grab Weapon Filter',Multi=false,Callback=function(v)_grW=v end})
+
+local _cbC=nil
+GB.EL:AddToggle('e_ClientBring',{Text='Client Bring',Default=false,Callback=function(v)
+    if _cbC then _cbC:Disconnect();_cbC=nil end
+    if not v then return end
+    _cbC=RunService.RenderStepped:Connect(function()
+        local mh=HRP(Char);if not mh then return end;local front=mh.Position+mh.CFrame.LookVector*10
+        for _,p in ipairs(Players:GetPlayers())do
+            if p==LP then continue end;if OnlyTargets and not table.find(Alvos,p.Name)then continue end
+            local ph=HRP(p.Character);local pm=HUM(p.Character)
+            if ph and pm and pm.Health>0 then pcall(function()ph.CFrame=CFrame.new(front)end)end
+        end
+    end)
+end})
+
+GB.ER:AddButton({Text='Get Emerald Greatsword',Func=function()
+    local ms=LP.PlayerGui:FindFirstChild("Menu Screen");if ms and ms:FindFirstChild("RemoteEvent")then ms.RemoteEvent:FireServer("Emerald Greatsword");ms.Enabled=false end
+    Library:Notify({Title='Gamepass',Description='Done!',Duration=3})
+end})
+GB.ER:AddButton({Text='Get Blood Dagger',Func=function()
+    local ms=LP.PlayerGui:FindFirstChild("Menu Screen");if ms and ms:FindFirstChild("RemoteEvent")then ms.RemoteEvent:FireServer("Blood Dagger");ms.Enabled=false end
+    Library:Notify({Title='Gamepass',Description='Done!',Duration=3})
+end})
+GB.ER:AddButton({Text='Get Frost Spear',Func=function()
+    local ms=LP.PlayerGui:FindFirstChild("Menu Screen");if ms and ms:FindFirstChild("RemoteEvent")then ms.RemoteEvent:FireServer("Frost Spear");ms.Enabled=false end
+    Library:Notify({Title='Gamepass',Description='Done!',Duration=3})
+end})
+GB.ER:AddButton({Text='Get Holloween Dagger',Func=function()
+    local ms=LP.PlayerGui:FindFirstChild("Menu Screen");if ms and ms:FindFirstChild("RemoteEvent")then ms.RemoteEvent:FireServer("Holloween Dagger");ms.Enabled=false end
+    Library:Notify({Title='Gamepass',Description='Done!',Duration=3})
+end})
+
+-- ══════════════════════════════════════════════════════════════
+-- SNIPER TAB
+-- ══════════════════════════════════════════════════════════════
+local _snTgt=nil;local _snOn=false;local _snThread=nil
+local function stopSniper() _snOn=false;if _snThread then task.cancel(_snThread);_snThread=nil end end
+local function startSniper()
+    if not _snTgt then Library:Notify({Title='Sniper',Description='No target!',Duration=3});Library.Toggles.s_Kill:SetValue(false);return end
+    _snOn=true
+    _snThread=task.spawn(function()
+        while _snOn do
+            if not _snTgt or not _snTgt.Parent then _snOn=false;Library.Toggles.s_Kill:SetValue(false);break end
+            local mh=HRP(GC());local tc=_snTgt.Character;local th=HRP(tc);local thm=HUM(tc)
+            if mh and th and thm then
+                if thm.Health>0 then mh.CFrame=th.CFrame+Vector3.new(0,15,0);RunService.Heartbeat:Wait();Face(mh,th.Position);ATK(_snTgt)
+                else _snTgt.CharacterAdded:Wait();task.wait(1.5) end
+            end
+            task.wait(.1+math.random(0,10)/100)
+        end
+    end)
+end
+
+GB.SL:AddDropdown('s_Target',{Text='Select Target',SpecialType='Player',ExcludeLocalPlayer=true,Callback=function(v)
+    _snTgt=Players:FindFirstChild(v);if _snTgt and not table.find(Alvos,v)then table.insert(Alvos,v)end
+    if _snOn then stopSniper();startSniper()end
+end})
+GB.SL:AddToggle('s_Kill',{Text='Kill (TP + All Weapons)',Default=false,Callback=function(v)if v then startSniper()else stopSniper()end end})
+GB.SL:AddToggle('s_View',{Text='Spectate Target',Default=false,Callback=function(v)
+    if v and _snTgt and _snTgt.Character then Cam.CameraSubject=HUM(_snTgt.Character)
+    else Cam.CameraSubject=HUM(GC())end
+end})
+GB.SL:AddToggle('s_Follow',{Text='Follow Target',Default=false,Callback=function(v)
+    if not v then return end
+    task.spawn(function()
+        while Library.Toggles.s_Follow.Value do
+            if _snTgt and _snTgt.Character then
+                local th=HRP(_snTgt.Character);local mh=HRP(GC());if th and mh then mh.CFrame=th.CFrame*CFrame.new(0,0,-3)end
+            end;task.wait(.1)
+        end
+    end)
+end})
+GB.SL:AddToggle('s_Fling',{Text='Fling Target',Default=false,Callback=function(v)
+    if not v then return end
+    task.spawn(function()
+        while Library.Toggles.s_Fling.Value do
+            if _snTgt and _snTgt.Character then
+                local th=HRP(_snTgt.Character);local mh=HRP(GC())
+                if th and mh then mh.CFrame=th.CFrame
+                    local bv=Instance.new("BodyVelocity");bv.Velocity=Vector3.new(math.random(-200,200),500,math.random(-200,200));bv.MaxForce=Vector3.new(1e9,1e9,1e9);bv.Parent=th;game:GetService("Debris"):AddItem(bv,.15)
+                end
+            end;task.wait(.3)
+        end
+    end)
+end})
+GB.SR:AddButton({Text='Goto Target',Func=function()
+    if not _snTgt or not _snTgt.Character then return end
+    local th=HRP(_snTgt.Character);local mh=HRP(GC());if th and mh then mh.CFrame=th.CFrame end
+end})
+GB.SR:AddToggle('s_LKRe',{Text='Loopkill Revolver on Target',Default=false,Callback=function(v)
+    if not v then return end
+    task.spawn(function()while Library.Toggles.s_LKRe.Value do if _snTgt then ATKRE(_snTgt)end;task.wait(1)end end)
+end})
+local _lkaConn = nil
+GB.SR:AddToggle('s_LKAll',{Text='Loopkill All Weapons on Target',Default=false,Callback=function(v)
+    if _lkaConn then _lkaConn:Disconnect(); _lkaConn=nil end
+    if not v then return end
+
+    _lkaConn = RunService.RenderStepped:Connect(function()
+        if not _snTgt or not _snTgt.Character then return end
+        local tHum = HUM(_snTgt.Character)
+        if not tHum or tHum.Health <= 0 then return end
+        if _snTgt.Character:FindFirstChildOfClass("ForceField") then return end
+
+        -- require a weapon in hand (same as kill aura's ReqWeapon check)
+        local has = false
+        local c = GC(); if not c then return end
+        for _, x in ipairs(c:GetChildren()) do
+            if x:IsA("Tool") and x:FindFirstChild("DamageRemote") then has = true; break end
+        end
+        if not has then return end
+
+        -- fire every non-revolver DamageRemote directly, no range check
+        local function fire(tool)
+            local remote = tool:FindFirstChild("DamageRemote")
+            if remote then remote:FireServer(tHum) end
+        end
+        for _, v in ipairs(c:GetChildren()) do
+            if v:IsA("Tool") and v.Name ~= "Kawaii Revolver" and v:FindFirstChild("DamageRemote") then
+                fire(v)
+            end
+        end
+        for _, v in ipairs(LP.Backpack:GetChildren()) do
+            if v:IsA("Tool") and v.Name ~= "Kawaii Revolver" and v:FindFirstChild("DamageRemote") then
+                v.Parent = c
+                fire(v)
+                v.Parent = LP.Backpack
+            end
+        end
+    end)
+end})
+
+-- ══════════════════════════════════════════════════════════════
+-- CHAT HOOK
+-- ══════════════════════════════════════════════════════════════
+TextChatService.OnIncomingMessage=function(msg)
+    local src=msg.TextSource;if not src then return end
+    local name=src.Name;local text=msg.Text
+
+    if _kcA and name==LP.Name then
+        local pfx=(_kcPfx or ":"):lower()
+        local tgt=text:lower():match("^"..pfx.."kill%s+(.+)")
+        if tgt and not _kcB then
+            for _,p in ipairs(Players:GetPlayers())do
+                if p~=LP and p.Name:lower():sub(1,#tgt)==tgt then
+                    local th=HUM(p.Character);local tr=HRP(p.Character)
+                    if th and th.Health>0 and tr then
+                        _kcB=true;local mh=HRP(GC());local sv=mh and mh.CFrame
+                        _kcRC=RunService.RenderStepped:Connect(function()
+                            if not _kcB then _kcRC:Disconnect();return end
+                            local hd=p.Character and p.Character:FindFirstChild("Head");if mh and hd then mh.CFrame=hd.CFrame+Vector3.new(0,15,0)end
+                        end)
+                        task.spawn(function()
+                            while _kcB and p and p.Parent do local h=HUM(p.Character);if not h or h.Health<=0 then break end;ATK(p);task.wait(.1)end
+                            _kcRC:Disconnect();if mh and sv then mh.CFrame=sv end;_kcB=false
+                            Library:Notify({Title='Kill Cmd',Description=p.Name..' eliminated!',Duration=3})
+                        end)
+                    end;break
+                end
+            end
+        end
+    end
+
+    if _gkA and name~=LP.Name then
+        local tgt=text:lower():match("^:kill%s+(.+)")
+        if tgt and not _gkBusy then
+            if _gkSL and not table.find(Safe,name) then return end
+            for _,p in ipairs(Players:GetPlayers())do
+                if p~=LP and p.Name:lower():sub(1,#tgt)==tgt then
+                    if not OK(p.Name) then break end
+                    local th=HUM(p.Character);local tr=HRP(p.Character)
+                    if th and th.Health>0 and tr and not p.Character:FindFirstChildOfClass("ForceField") then
+                        _gkBusy=true;local mh=HRP(GC());local sv=mh and mh.Position
+                        if _gkRC then _gkRC:Disconnect()end
+                        _gkRC=RunService.RenderStepped:Connect(function()
+                            if not _gkBusy then _gkRC:Disconnect();return end
+                            local hd=p.Character and p.Character:FindFirstChild("Head");if mh and hd then mh.CFrame=hd.CFrame+Vector3.new(0,15,0)end
+                        end)
+                        task.spawn(function()
+                            while _gkBusy and p and p.Parent do local h=HUM(p.Character);if not h or h.Health<=0 then break end;ATK(p);task.wait(.1)end
+                            _gkRC:Disconnect();if mh and sv then mh.CFrame=CFrame.new(sv)end;_gkBusy=false;Say("[CH] "..p.Name.." eliminated!")
+                        end)
+                    end;break
+                end
+            end
+        end
+    end
+
+    if _dictA then
+        if _dictSL and name~=LP.Name and not table.find(Safe,name) then return end
+        local word=text:match("^:search%s+(.+)")
+        if word then task.spawn(function()pcall(function()
+            local lr=game:HttpGet("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pt&dt=t&q="..HttpService:UrlEncode(word))
+            local lang=HttpService:JSONDecode(lr)[3] or "en"
+            local wr=game:HttpGet("https://"..lang..".wikipedia.org/api/rest_v1/page/summary/"..word:gsub(" ","%%20"))
+            local desc=HttpService:JSONDecode(wr).extract or "Not found."
+            Say("[DICT] "..word..": "..desc:sub(1,150))
+        end)end)end
+    end
+end
+
+-- ══════════════════════════════════════════════════════════════
+-- UI SETTINGS TAB
+-- ══════════════════════════════════════════════════════════════
+GB.UL:AddToggle('u_Keybinds',{Text='Show Keybind Menu',Default=Library.KeybindFrame.Visible,Callback=function(v)Library.KeybindFrame.Visible=v end})
+GB.UL:AddToggle('u_Cursor',{Text='Custom Cursor',Default=true,Callback=function(v)Library.ShowCustomCursor=v end})
+GB.UL:AddDropdown('u_NotiSide',{Values={'Left','Right'},Text='Notification Side',Multi=false,Default=1,Callback=function(v)Library.NotifySide=v end})
+GB.UL:AddDivider()
+GB.UL:AddLabel('Menu bind'):AddKeyPicker('u_MenuBind',{NoUI=true,Default='RightShift',Text='Menu keybind'})
+GB.UL:AddButton('Unload',function()Library:Unload()end)
+Library.ToggleKeybind=Library.Options.u_MenuBind
+
+-- ══════════════════════════════════════════════════════════════
+-- SAVE / THEME
+-- ══════════════════════════════════════════════════════════════
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({'u_MenuBind'})
+ThemeManager:SetFolder('Zephyr')
+SaveManager:SetFolder('Zephyr/Chaos')
+SaveManager:SetSubFolder('Chaos')
+SaveManager:BuildConfigSection(T.UI)
+ThemeManager:ApplyToTab(T.UI)
+SaveManager:LoadAutoloadConfig()
+
+Library:Notify({Title='Zephyr - Chaos',Description='All tabs loaded. RightShift to toggle.',Duration=4})
